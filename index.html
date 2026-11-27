@@ -1,0 +1,212 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Accéléromètre – mouvements anormaux</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#5d6773;--ac:#1d5fd1;--bd:#dde1e6;--ok:#1a7f4b;--no:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--card:#1b2026;--tx:#e8ebee;--mu:#9aa5b1;--ac:#6ea2ff;--bd:#2c343c;--ok:#4cc38a;--no:#ff8a80}}
+:root[data-theme="dark"]{--bg:#111418;--card:#1b2026;--tx:#e8ebee;--mu:#9aa5b1;--ac:#6ea2ff;--bd:#2c343c;--ok:#4cc38a;--no:#ff8a80}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:12px;max-width:760px;margin:auto}
+h1{font-size:20px;margin:4px 0}h2{font-size:17px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
+.mu{color:var(--mu);font-size:13px}
+label{display:block;font-size:14px;margin:8px 0 3px;color:var(--mu)}
+input,select,textarea{width:100%;font:inherit;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);box-sizing:border-box}
+button{font:inherit;font-weight:600;padding:12px 16px;border:0;border-radius:10px;background:var(--ac);color:#fff;width:100%;margin-top:10px}
+button.s{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+button:disabled{opacity:.4}
+.big{font-size:56px;font-weight:700;text-align:center;margin:6px 0}
+canvas{width:100%;border-radius:8px;background:var(--bg);border:1px solid var(--bd)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:13px;width:100%}td,th{padding:4px 6px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+.v{font-size:18px;font-weight:700}.pill{display:inline-block;padding:2px 9px;border-radius:99px;border:1px solid var(--bd);font-size:13px;margin:2px 4px 2px 0}
+.ok{color:var(--ok)}.no{color:var(--no)}.hid{display:none}
+.warn{border-left:4px solid var(--no)}
+details{margin:6px 0}summary{cursor:pointer;color:var(--ac)}
+li{margin:2px 0}
+.dot{width:26px;height:26px;border-radius:50%;background:var(--bd);margin:0 auto}
+</style></head><body>
+<h1>Accéléromètre – mouvements anormaux</h1>
+<p class="mu">Aide à la lecture pour le clinicien. Outil de recherche non validé, ce n’est pas un dispositif médical. Les données restent dans votre navigateur.</p>
+
+<div id="setup" class="card">
+<h2>Nouvel enregistrement</h2>
+<div class="row"><div><label>Identifiant anonyme</label><input id="pid" placeholder="P001"></div>
+<div><label>Main testée</label><select id="side"><option>Droite</option><option>Gauche</option></select></div></div>
+<label>Votre diagnostic clinique (à saisir avant de voir l’analyse)</label><input id="dx" placeholder="optionnel">
+<label>Mode</label><select id="mode"><option value="quick">Rapide (1 × 30 s)</option><option value="short" selected>Protocole court (4 × 20 s)</option><option value="full">Protocole complet (4 × 30 s + action 20 s)</option></select>
+<label>Fréquence du métronome pour le tapping (Hz)</label><input id="tapf" type="number" value="1.5" step="0.1" min="0.5" max="4">
+<details><summary>Réglages d’affichage des hypothèses</summary>
+<label>Écart maximal pour afficher une hypothèse secondaire (points)</label><input id="delta" type="number" value="15">
+<label>Score minimal d’une hypothèse secondaire</label><input id="minsec" type="number" value="40"></details>
+<button id="go0">Commencer</button>
+<p class="mu">Fixez le téléphone sur le dos de la main (bande élastique). Ouvrez cette page directement dans Safari ou Chrome. Sur iPhone, l’accès aux capteurs sera demandé.</p>
+<div id="err" class="mu no"></div>
+</div>
+
+<div id="run" class="card hid">
+<h2 id="stn"></h2><p id="std"></p>
+<div class="big" id="big">–</div><div class="dot" id="dot"></div>
+<canvas id="live" height="110"></canvas>
+<div class="mu" id="sens"></div>
+<button id="go">Démarrer</button>
+<button class="s" id="skip">Passer cette épreuve</button>
+<button class="s" id="abort">Annuler</button>
+</div>
+
+<div id="res" class="hid"></div>
+
+<script>
+const lin=(x,a,b)=>Math.max(0,Math.min(1,(x-a)/(b-a)));
+const tri=(x,a,b,c,d)=>x<b?lin(x,a,b):x<=c?1:1-lin(x,c,d);
+const $=id=>document.getElementById(id);
+const ST={Q:{n:"Enregistrement rapide",d:"Patient dans la position où le mouvement est le plus visible."},
+R:{n:"Repos",d:"Mains posées sur les cuisses, patient détendu."},
+P:{n:"Posture",d:"Bras tendus devant, mains en pronation."},
+D:{n:"Distraction",d:"Garder la position où le mouvement est le plus net. Soustractions de 7 en 7 à voix haute."},
+T:{n:"Tapping controlatéral",d:"Même position. Le patient tape avec l’autre main le rythme du métronome (bip et flash)."},
+A:{n:"Action",d:"Manœuvre doigt-nez ou geste ciblé."}};
+const MODES={quick:["Q"],short:["R","P","D","T"],full:["R","P","D","T","A"]};
+const NAMES={park:"Tremblement parkinsonien (repos)",ess:"Tremblement essentiel / physiologique renforcé",dys:"Tremblement dystonique / dystonie",fonc:"Tremblement fonctionnel",myo:"Myoclonies / mouvements en salves"};
+const COL={Q:"#888",R:"#1d9bd1",P:"#e0821d",D:"#8e44ad",T:"#2e9e5b",A:"#d12d6a"};
+let steps=[],idx=0,recs={},rec=null,state="idle",tick,metro,ac,tapF=1.5,count=0,last=null,meta={};
+const live={x:[],y:[],z:[]},ema=[0,0,0];
+
+/* ---------- capteur ---------- */
+function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;count++;const v=[a.x,a.y,a.z];
+ if(rec){rec.t.push(e.timeStamp);rec.x.push(v[0]);rec.y.push(v[1]);rec.z.push(v[2]);}
+ ["x","y","z"].forEach((k,i)=>{ema[i]+=0.03*(v[i]-ema[i]);live[k].push(v[i]-ema[i]);if(live[k].length>300)live[k].shift();});}
+function beep(f,d){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f||880;g.gain.value=.12;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(d||.06));}catch(e){}}
+function flash(){const d=$("dot");d.style.background="var(--ac)";setTimeout(()=>d.style.background="",120);}
+function drawLive(){const c=$("live");if(c.offsetWidth){c.width=c.offsetWidth;const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);
+ let m=1;for(const k in live)for(const v of live[k])m=Math.max(m,Math.abs(v));
+ [["x","#e05252"],["y","#2e9e5b"],["z","#3b82f6"]].forEach(([k,col])=>{g.strokeStyle=col;g.beginPath();live[k].forEach((v,i)=>{const X=i/300*c.width,Y=c.height/2-v/m*c.height*.45;i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();});}
+ if(!$("run").classList.contains("hid"))requestAnimationFrame(drawLive);}
+
+/* ---------- déroulé ---------- */
+$("go0").onclick=async()=>{
+ $("err").textContent="";
+ try{if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function"){const r=await DeviceMotionEvent.requestPermission();if(r!=="granted")throw new Error("refus");}}
+ catch(e){$("err").textContent="Accès aux capteurs refusé ou bloqué. Ouvrez la page directement dans Safari ou Chrome et autorisez le mouvement et l’orientation.";return;}
+ try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}
+ window.addEventListener("devicemotion",onMotion);count=0;
+ await new Promise(r=>setTimeout(r,1000));
+ if(count<5){$("err").textContent="Aucun signal d’accéléromètre reçu. Ouvrez la page directement dans le navigateur du téléphone (pas dans un aperçu intégré) et vérifiez les autorisations.";return;}
+ const m=$("mode").value;tapF=parseFloat($("tapf").value)||1.5;
+ meta={id:$("pid").value||"NA",side:$("side").value,dx:$("dx").value,mode:m};
+ steps=MODES[m].map(k=>({k,t:m==="short"?20:(k==="A"?20:30)}));idx=0;recs={};
+ $("setup").classList.add("hid");$("res").classList.add("hid");$("run").classList.remove("hid");showStep();drawLive();
+ setInterval(()=>{},1000);const c0=count;setTimeout(()=>{$("sens").textContent="Capteur : environ "+(count-c0)+" Hz";},1000);};
+function showStep(){if(idx>=steps.length){analyzeAll();return;}
+ const s=steps[idx];$("stn").textContent=`Épreuve ${idx+1}/${steps.length} : ${ST[s.k].n} (${s.t} s)`;$("std").textContent=ST[s.k].d;
+ $("big").textContent="Prêt";state="ready";$("go").disabled=false;$("skip").disabled=false;}
+$("go").onclick=()=>{if(state!=="ready")return;const s=steps[idx];state="count";$("go").disabled=true;$("skip").disabled=true;
+ let c=3;$("big").textContent=c;beep(880);
+ const iv=setInterval(()=>{c--;if(c>0){$("big").textContent=c;beep(880);}else{clearInterval(iv);begin(s);}},1000);};
+function begin(s){rec={t:[],x:[],y:[],z:[]};state="rec";const T0=Date.now();beep(1300,.2);
+ if(s.k==="T")metro=setInterval(()=>{beep(660,.03);flash();},1000/tapF);
+ tick=setInterval(()=>{const left=s.t-(Date.now()-T0)/1000;$("big").textContent=Math.max(0,Math.ceil(left))+" s";if(left<=0)finish();},100);}
+function finish(){clearInterval(tick);clearInterval(metro);beep(1300,.2);recs[steps[idx].k]=rec;rec=null;idx++;showStep();}
+$("skip").onclick=()=>{if(state!=="ready")return;idx++;showStep();};
+$("abort").onclick=()=>{clearInterval(tick);clearInterval(metro);rec=null;state="idle";window.removeEventListener("devicemotion",onMotion);$("run").classList.add("hid");$("setup").classList.remove("hid");};
+
+/* ---------- traitement du signal ---------- */
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const u=i+k,v=u+len/2,xr=re[v]*cr-im[v]*ci,xi=re[v]*ci+im[v]*cr;re[v]=re[u]-xr;im[v]=im[u]-xi;re[u]+=xr;im[u]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}}
+const HW={};function hann(N){if(!HW[N]){const w=new Float64Array(N);let s=0;for(let i=0;i<N;i++){w[i]=.5-.5*Math.cos(2*Math.PI*i/(N-1));s+=w[i]*w[i];}HW[N]={w,s};}return HW[N];}
+function spec(ax,s,N,nfft){const P=new Float64Array(nfft/2),{w,s:sw}=hann(N);
+ for(const a of ax){const re=new Float64Array(nfft),im=new Float64Array(nfft);for(let i=0;i<N;i++)re[i]=a[s+i]*w[i];fft(re,im);for(let k=0;k<nfft/2;k++)P[k]+=2*(re[k]*re[k]+im[k]*im[k])/(nfft*sw);}return P;}
+function hp(s){const n=s.length,c=new Float64Array(n+1);for(let i=0;i<n;i++)c[i+1]=c[i]+s[i];const o=new Float64Array(n),h=50;for(let i=0;i<n;i++){const a=Math.max(0,i-h),b=Math.min(n,i+h+1);o[i]=s[i]-(c[b]-c[a])/(b-a);}return o;}
+const FS=100;
+function sd(a){const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/a.length);}
+function analyze(r){
+ const t0=r.t[0]+1000,tN=r.t[r.t.length-1],n=Math.floor((tN-t0)/10);if(n<800||r.t.length<100)return null;
+ const fsEst=1000*(r.t.length-1)/(tN-r.t[0]);
+ const ax=[r.x,r.y,r.z].map(a=>{const o=new Float64Array(n);let j=0;for(let i=0;i<n;i++){const tt=t0+i*10;while(j<r.t.length-2&&r.t[j+1]<tt)j++;const f=Math.min(1,Math.max(0,(tt-r.t[j])/((r.t[j+1]-r.t[j])||1)));o[i]=a[j]+(a[j+1]-a[j])*f;}return hp(o);});
+ const NF=1024,N=512,df=FS/NF,kLo=Math.ceil(2/df),kHi=Math.floor(14/df);
+ const W=new Float64Array(NF/2);let nw=0;for(let s=0;s+N<=n;s+=256){const p=spec(ax,s,N,NF);for(let k=0;k<NF/2;k++)W[k]+=p[k];nw++;}
+ for(let k=0;k<NF/2;k++)W[k]/=nw;
+ let k0=kLo;for(let k=kLo;k<=kHi;k++)if(W[k]>W[k0])k0=k;
+ let tot=0,near=0;for(let k=kLo;k<=kHi;k++){tot+=W[k];if(Math.abs(k-k0)*df<=.75)near+=W[k];}
+ let l=k0,rr=k0;while(l>1&&W[l]>W[k0]/2)l--;while(rr<NF/2-1&&W[rr]>W[k0]/2)rr++;
+ let k2=Math.round(2*k0*df/df),p2=0;for(let k=k2-4;k<=k2+4;k++)if(W[k])p2=Math.max(p2,W[k]);
+ // fenêtres glissantes
+ const N2=256,NF2=512,df2=FS/NF2,a2=Math.ceil(2/df2),b2=Math.floor(14/df2),fr=[],am=[],rows=[];
+ for(let s=0;s+N2<=n;s+=50){const p=spec(ax,s,N2,NF2);let m=a2,e=0;for(let k=a2;k<=b2;k++){if(p[k]>p[m])m=k;e+=p[k];}fr.push(m*df2);am.push(Math.sqrt(e));rows.push(Array.from(p.slice(a2,b2+1)));}
+ const kur=Math.max(...ax.map(a=>{const m=a.reduce((x,y)=>x+y,0)/n;let m2=0,m4=0;for(const v of a){const d=v-m;m2+=d*d;m4+=d**4;}m2/=n;m4/=n;return m4/(m2*m2);}));
+ let bi=0,bv=0;ax.forEach((a,i)=>{const v=a.reduce((x,y)=>x+y*y,0);if(v>bv){bv=v;bi=i;}});
+ const s0=ax[bi],R=lag=>{let c=0;for(let i=0;i+lag<n;i++)c+=s0[i]*s0[i+lag];return c/bv;};
+ let k=3;while(k<60&&R(k)>0)k++;let ac2=0;for(;k<=60;k++)ac2=Math.max(ac2,R(k));
+ return{f:k0*df,w:(rr-l)*df,pk:near/tot,amp:Math.sqrt(tot)/9.81*1000,fsd:sd(fr),acv:sd(am)/(am.reduce((x,y)=>x+y,0)/am.length||1),ku:kur,ac:ac2,h:p2/W[k0],fs:fsEst,W,df,rows,mx:Math.max(...rows.flat())};
+}
+
+/* ---------- scores ---------- */
+function score(S){
+ const qs=["R","P","Q","A"].filter(k=>S[k]);if(!qs.length)return null;
+ const M=S[qs.reduce((a,b)=>S[b].amp>S[a].amp?b:a)],act=S.P||S.A;
+ const C={park:[],ess:[],dys:[],fonc:[],myo:[]};const add=(p,l,w,v)=>{if(v!=null&&isFinite(v))C[p].push({l,w,v});};
+ const f=M.f;
+ add("park","Fréquence 3,5–6,5 Hz",2,tri(f,3,3.8,6.5,7.5));add("park","Pic spectral net",2,lin(M.pk,.3,.55));add("park","Fréquence stable dans le temps",1,1-lin(M.fsd,.4,1.2));
+ if(S.R&&act)add("park","Plus ample au repos qu’en posture/action",3,lin(S.R.amp/act.amp,1,2));
+ add("ess","Fréquence 5–12 Hz",2,tri(f,4,5.5,12,14));add("ess","Pic spectral net",2,lin(M.pk,.3,.55));add("ess","Fréquence stable dans le temps",1,1-lin(M.fsd,.4,1.2));
+ if(S.R&&act)add("ess","Plus ample en posture/action qu’au repos",3,lin(act.amp/S.R.amp,1,2));
+ add("dys","Fréquence basse (< 7 Hz)",1,1-lin(f,6,8));add("dys","Pic large",2,lin(M.w,1,2.5));add("dys","Amplitude variable dans le temps",2,lin(M.acv,.4,.9));add("dys","Fréquence irrégulière",1,lin(M.fsd,.6,1.4));
+ add("fonc","Fréquence instable dans le temps",2,lin(M.fsd,.6,1.5));add("fonc","Amplitude variable",1,lin(M.acv,.4,.9));
+ if(S.T)add("fonc","Entraînement ou arrêt au tapping",4,Math.max(Math.abs(S.T.f-tapF)<.6?1:0,lin(Math.abs(S.T.f-M.f),1,2),lin(1-S.T.amp/M.amp,.5,.8)));
+ if(S.D)add("fonc","Modification à la distraction",4,Math.max(lin(1-S.D.amp/M.amp,.3,.6),lin(Math.abs(S.D.f-M.f),1,2)));
+ const fs=Object.values(S).map(x=>x.f);if(fs.length>=3)add("fonc","Fréquence variable entre épreuves",2,lin(sd(fs),.7,1.5));
+ add("myo","Distribution en salves (kurtosis élevée)",4,lin(M.ku,4,10));add("myo","Non rythmique (pic peu net)",3,1-lin(M.pk,.2,.4));add("myo","Spectre large",1,lin(M.w,1.5,3));add("myo","Autocorrélation faible",2,1-lin(M.ac,.3,.6));
+ const out={};let limited=!(S.T||S.D);
+ for(const p in C){const sw=C[p].reduce((a,c)=>a+c.w,0);out[p]={s:Math.round(C[p].reduce((a,c)=>a+c.w*c.v,0)/sw*100*(p==="fonc"&&limited?.75:1)),c:C[p]};}
+ return{out,M,limited,ref:qs.reduce((a,b)=>S[b].amp>S[a].amp?b:a)};}
+
+/* ---------- affichage ---------- */
+const n1=(x,d=1)=>isFinite(x)?x.toFixed(d):"–";
+function analyzeAll(){state="idle";window.removeEventListener("devicemotion",onMotion);$("run").classList.add("hid");
+ const S={};for(const k in recs){const a=analyze(recs[k]);if(a)S[k]=a;}
+ last={S,sc:score(S),meta};render();}
+function render(){const res=$("res");res.classList.remove("hid");
+ if(!last.sc){res.innerHTML=`<div class="card warn"><b>Signal insuffisant.</b> Aucun enregistrement exploitable (trop court ou capteur muet).</div><button id="new">Nouvel enregistrement</button>`;$("new").onclick=reset;return;}
+ const{S,sc}=last,delta=+$("delta").value||15,minsec=+$("minsec").value||40;
+ const arr=Object.keys(sc.out).map(p=>({p,s:sc.out[p].s,c:sc.out[p].c})).sort((a,b)=>b.s-a.s),top=arr[0];
+ const lvl=s=>s>=70?"élevée":s>=50?"moyenne":"faible";
+ let h="";
+ if(top.s<35)h=`<div class="v">Autre / non concluant</div><div class="mu">Aucun profil ne dépasse 35/100.</div>`;
+ else{h=`<div class="v">${NAMES[top.p]}</div><div>Concordance ${lvl(top.s)} (${top.s}/100)</div>`;
+  const sec=arr.slice(1).filter(a=>a.s>=minsec&&top.s-a.s<=delta).slice(0,2);
+  if(sec.length)h+=`<p>Également possible : ${sec.map(a=>`<b>${NAMES[a.p]}</b> (${a.s}/100)`).join(" ; ")}</p>`;}
+ const warns=[];
+ if(sc.limited&&Object.keys(S).length>0)warns.push("Épreuves de distraction et de tapping absentes : le score fonctionnel est peu fiable (réduit de 25 %).");
+ if(!(S.R&&(S.P||S.A)))warns.push("Repos et posture/action non comparés : les scores parkinsonien et essentiel sont peu discriminants.");
+ if(sc.M.amp<4)warns.push("Amplitude très faible (< 4 mg) : signal proche du bruit, vérifiez la fixation du téléphone.");
+ if(Object.values(S).some(x=>x.fs<50))warns.push("Fréquence d’échantillonnage du téléphone < 50 Hz : analyse limitée pour les rythmes rapides et les myoclonies.");
+ const sk=Object.keys(recs).filter(k=>!S[k]);if(sk.length)warns.push("Épreuve(s) non exploitable(s) : "+sk.map(k=>ST[k].n).join(", ")+".");
+ const conds=Object.keys(S);
+ let html=`<div class="card"><h2>Hypothèses (aide à la réflexion)</h2>${h}${warns.map(w=>`<p class="mu no">⚠ ${w}</p>`).join("")}
+ <details><summary>Scores et critères détaillés</summary>${arr.map(a=>`<p><b>${NAMES[a.p]} : ${a.s}/100</b></p><ul>${a.c.map(c=>`<li class="${c.v>=.6?"ok":c.v<=.4?"no":""}">${c.v>=.6?"Pour":c.v<=.4?"Contre":"Mixte"} : ${c.l} (poids ${c.w}, ${Math.round(c.v*100)} %)</li>`).join("")}</ul>`).join("")}</details></div>
+ <div class="card"><h2>Indicateurs par épreuve</h2><div class="tw"><table><tr><th>Épreuve</th><th>f (Hz)</th><th>Largeur</th><th>Pic net</th><th>Amp. (mg)</th><th>σf</th><th>CV amp.</th><th>Kurt.</th><th>Autoc.</th></tr>
+ ${conds.map(k=>{const x=S[k];return`<tr><td style="color:${COL[k]}">${ST[k].n}</td><td>${n1(x.f)}</td><td>${n1(x.w)}</td><td>${Math.round(x.pk*100)} %</td><td>${n1(x.amp)}</td><td>${n1(x.fsd,2)}</td><td>${n1(x.acv,2)}</td><td>${n1(x.ku)}</td><td>${n1(x.ac,2)}</td></tr>`;}).join("")}</table></div>
+ <p class="mu">Largeur = largeur à mi-hauteur du pic. σf = variabilité de la fréquence dominante. Kurtosis : ~1,5 sinusoïde, ~3 bruit, élevée si salves.</p></div>
+ <div class="card"><h2>Spectre (2–14 Hz)</h2><canvas id="cs" height="170"></canvas><div class="mu">${conds.map(k=>`<span style="color:${COL[k]}">● ${ST[k].n}</span>`).join(" ")}</div></div>
+ <div class="card"><h2>Spectrogramme : ${ST[sc.ref].n}</h2><canvas id="cg" style="height:170px"></canvas><div class="mu">Temps vers la droite, fréquence de 2 Hz (bas) à 14 Hz (haut). Une bande horizontale stable indique un rythme régulier.</div></div>
+ <div class="card"><h2>Export</h2><button class="s" id="cp">Copier les données (résumé + brut)</button><textarea id="csv" rows="5" readonly></textarea>
+ <p class="mu">Collez dans un fichier .csv ou un tableur. Le champ « diagnostic » sert à comparer l’appli à votre jugement.</p></div>
+ <button id="new">Nouvel enregistrement</button>`;
+ res.innerHTML=html;$("new").onclick=reset;
+ // spectre
+ const cs=$("cs");cs.width=cs.offsetWidth;const g=cs.getContext("2d"),W=cs.width,H=cs.height;let mx=0;
+ conds.forEach(k=>{const x=S[k];for(let q=Math.ceil(2/x.df);q<=Math.floor(14/x.df);q++)mx=Math.max(mx,x.W[q]);});
+ conds.forEach(k=>{const x=S[k];g.strokeStyle=COL[k];g.lineWidth=2;g.beginPath();let f=0;for(let q=Math.ceil(2/x.df);q<=Math.floor(14/x.df);q++){const X=(q*x.df-2)/12*(W-10)+5,Y=H-18-x.W[q]/mx*(H-30);f++?g.lineTo(X,Y):g.moveTo(X,Y);}g.stroke();});
+ g.fillStyle="#888";g.font="11px system-ui";for(let f=2;f<=14;f+=2){const X=(f-2)/12*(W-10)+5;g.fillText(f,X-4,H-4);}
+ // spectrogramme
+ const R=S[sc.ref],rows=R.rows,cg=$("cg");cg.width=rows.length;cg.height=rows[0].length;const g2=cg.getContext("2d");
+ rows.forEach((r,i)=>r.forEach((v,j)=>{const t=Math.sqrt(v/R.mx);g2.fillStyle=`hsl(${240-240*t},90%,${15+40*t}%)`;g2.fillRect(i,r.length-1-j,1,1);}));
+ // csv
+ let c="id,cote,diagnostic_clinique,mode,epreuve,f_Hz,largeur_Hz,pic_net,amp_mg,sd_f,cv_amp,kurtosis,autocorr,harm,fs_Hz\n";
+ conds.forEach(k=>{const x=S[k];c+=[meta.id,meta.side,'"'+meta.dx+'"',meta.mode,k,n1(x.f,2),n1(x.w,2),n1(x.pk,2),n1(x.amp,2),n1(x.fsd,2),n1(x.acv,2),n1(x.ku,2),n1(x.ac,2),n1(x.h,2),n1(x.fs,0)].join(",")+"\n";});
+ c+="\nprofil,score\n"+arr.map(a=>NAMES[a.p]+","+a.s).join("\n")+"\n\nepreuve,t_ms,x,y,z\n";
+ for(const k in recs){const r=recs[k];for(let i=0;i<r.t.length;i++)c+=`${k},${(r.t[i]-r.t[0]).toFixed(1)},${r.x[i].toFixed(4)},${r.y[i].toFixed(4)},${r.z[i].toFixed(4)}\n`;}
+ $("csv").value=c;
+ $("cp").onclick=async()=>{const t=$("csv");try{await navigator.clipboard.writeText(c);$("cp").textContent="Copié";}catch(e){t.select();try{document.execCommand("copy");$("cp").textContent="Copié";}catch(e2){$("cp").textContent="Sélectionnez le texte et copiez-le";}}};
+}
+["delta","minsec"].forEach(i=>$(i).addEventListener("change",()=>{if(last)render();}));
+function reset(){$("res").classList.add("hid");$("setup").classList.remove("hid");last=null;scrollTo(0,0);}
+</script></body></html>
