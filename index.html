@@ -32,13 +32,14 @@ li{margin:2px 0}
 <div class="row"><div><label>Identifiant anonyme</label><input id="pid" placeholder="P001"></div>
 <div><label>Main testée</label><select id="side"><option>Droite</option><option>Gauche</option></select></div></div>
 <label>Votre diagnostic clinique (à saisir avant de voir l’analyse)</label><input id="dx" placeholder="optionnel">
-<label>Mode</label><select id="mode"><option value="quick">Rapide (1 × 30 s)</option><option value="short" selected>Protocole court (4 × 20 s)</option><option value="full">Protocole complet (4 × 30 s + action 20 s)</option></select>
+<label>Mode</label><select id="mode"><option value="quick">Rapide (1 épreuve)</option><option value="short" selected>Protocole court (4 épreuves)</option><option value="full">Protocole complet (5 épreuves, avec action)</option></select>
+<label>Durée de chaque épreuve</label><select id="dur"><option value="10">10 s</option><option value="15" selected>15 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
 <label>Fréquence du métronome pour le tapping (Hz)</label><input id="tapf" type="number" value="1.5" step="0.1" min="0.5" max="4">
 <details><summary>Réglages d’affichage des hypothèses</summary>
 <label>Écart maximal pour afficher une hypothèse secondaire (points)</label><input id="delta" type="number" value="15">
 <label>Score minimal d’une hypothèse secondaire</label><input id="minsec" type="number" value="40"></details>
 <button id="go0">Commencer</button>
-<p class="mu">Fixez le téléphone sur le dos de la main (bande élastique). Ouvrez cette page directement dans Safari ou Chrome. Sur iPhone, l’accès aux capteurs sera demandé.</p>
+<p class="mu">Tenez le téléphone à plat dans la paume de la main testée, doigts refermés sans serrer. Les bips et le compte à rebours guident l’épreuve, sans regarder l’écran. Ouvrez cette page dans Safari. Sur iPhone, l’accès aux capteurs sera demandé.</p>
 <div id="err" class="mu no"></div>
 </div>
 
@@ -63,7 +64,7 @@ R:{n:"Repos",d:"Mains posées sur les cuisses, patient détendu."},
 P:{n:"Posture",d:"Bras tendus devant, mains en pronation."},
 D:{n:"Distraction",d:"Garder la position où le mouvement est le plus net. Soustractions de 7 en 7 à voix haute."},
 T:{n:"Tapping controlatéral",d:"Même position. Le patient tape avec l’autre main le rythme du métronome (bip et flash)."},
-A:{n:"Action",d:"Manœuvre doigt-nez ou geste ciblé."}};
+A:{n:"Action",d:"Geste ciblé lent, téléphone toujours tenu dans la paume."}};
 const MODES={quick:["Q"],short:["R","P","D","T"],full:["R","P","D","T","A"]};
 const NAMES={park:"Tremblement parkinsonien (repos)",ess:"Tremblement essentiel / physiologique renforcé",dys:"Tremblement dystonique / dystonie",fonc:"Tremblement fonctionnel",myo:"Myoclonies / mouvements en salves"};
 const COL={Q:"#888",R:"#1d9bd1",P:"#e0821d",D:"#8e44ad",T:"#2e9e5b",A:"#d12d6a"};
@@ -92,7 +93,7 @@ $("go0").onclick=async()=>{
  if(count<5){$("err").textContent="Aucun signal d’accéléromètre reçu. Ouvrez la page directement dans le navigateur du téléphone (pas dans un aperçu intégré) et vérifiez les autorisations.";return;}
  const m=$("mode").value;tapF=parseFloat($("tapf").value)||1.5;
  meta={id:$("pid").value||"NA",side:$("side").value,dx:$("dx").value,mode:m};
- steps=MODES[m].map(k=>({k,t:m==="short"?20:(k==="A"?20:30)}));idx=0;recs={};
+ const dur=parseInt($("dur").value)||15;steps=MODES[m].map(k=>({k,t:dur}));idx=0;recs={};
  $("setup").classList.add("hid");$("res").classList.add("hid");$("run").classList.remove("hid");showStep();drawLive();
  setInterval(()=>{},1000);const c0=count;setTimeout(()=>{$("sens").textContent="Capteur : environ "+(count-c0)+" Hz";},1000);};
 function showStep(){if(idx>=steps.length){analyzeAll();return;}
