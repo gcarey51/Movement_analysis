@@ -76,7 +76,7 @@ D:{n:"Distraction",d:"Garder la position où le mouvement est le plus net. Soust
 T:{n:"Tapping controlatéral",d:"Même position. Le patient tape avec l’autre main le rythme du métronome (bip et flash)."},
 A:{n:"Action",d:"Geste ciblé lent, téléphone toujours tenu dans la paume."}};
 const MODES={quick:["Q"],short:["R","P","D","T"],full:["R","P","D","T","A"]};
-const NAMES={park:"Tremblement parkinsonien (repos)",ess:"Tremblement essentiel / physiologique renforcé",dys:"Tremblement dystonique / dystonie",fonc:"Tremblement fonctionnel",myo:"Myoclonies / mouvements en salves"};
+const NAMES={park:"Tremblement extrapyramidal (repos)",ess:"Tremblement essentiel / physiologique renforcé",dys:"Tremblement dystonique / dystonie",fonc:"Tremblement fonctionnel",myo:"Myoclonies / mouvements en salves"};
 const COL={Q:"#888",R:"#1d9bd1",P:"#e0821d",D:"#8e44ad",T:"#2e9e5b",A:"#d12d6a"};
 let steps=[],idx=0,recs={},rec=null,state="idle",tick,metro,ac,tapF=1.5,count=0,last=null,meta={};
 const live={x:[],y:[],z:[]},ema=[0,0,0];
@@ -186,7 +186,7 @@ function render(){const res=$("res");res.classList.remove("hid");
   if(sec.length)h+=`<p>Également possible : ${sec.map(a=>`<b>${NAMES[a.p]}</b> (${a.s}/100)`).join(" ; ")}</p>`;}
  const warns=[];
  if(sc.limited&&Object.keys(S).length>0)warns.push("Épreuves de distraction et de tapping absentes : le score fonctionnel est peu fiable (réduit de 25 %).");
- if(!(S.R&&(S.P||S.A)))warns.push("Repos et posture/action non comparés : les scores parkinsonien et essentiel sont peu discriminants.");
+ if(!(S.R&&(S.P||S.A)))warns.push("Repos et posture/action non comparés : les scores extrapyramidal et essentiel sont peu discriminants.");
  if(sc.M.amp<4)warns.push("Amplitude très faible (< 4 mg) : signal proche du bruit, vérifiez la fixation du téléphone.");
  if(Object.values(S).some(x=>x.fs<50))warns.push("Fréquence d’échantillonnage du téléphone < 50 Hz : analyse limitée pour les rythmes rapides et les myoclonies.");
  const sk=Object.keys(recs).filter(k=>!S[k]);if(sk.length)warns.push("Épreuve(s) non exploitable(s) : "+sk.map(k=>ST[k].n).join(", ")+".");
