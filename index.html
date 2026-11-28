@@ -45,6 +45,8 @@ button.s{background:transparent;box-shadow:none}
 <label>Mode</label><select id="mode"><option value="quick">Rapide (1 épreuve)</option><option value="short" selected>Protocole court (4 épreuves)</option><option value="full">Protocole complet (5 épreuves, avec action)</option></select>
 <label>Durée de chaque épreuve</label><select id="dur"><option value="10">10 s</option><option value="15" selected>15 s</option><option value="20">20 s</option><option value="30">30 s</option></select>
 <label>Fréquence du métronome pour le tapping (Hz)</label><input id="tapf" type="number" value="1.5" step="0.1" min="0.5" max="4">
+<label style="display:flex;gap:8px;align-items:center"><input id="bip" type="checkbox" checked style="width:auto"> Bip sonore du métronome</label>
+<button class="s" id="tst" type="button">Tester le son</button><div class="mu">Sans son : désactivez le mode silencieux (interrupteur latéral) et montez le volume.</div>
 <details><summary>Réglages d’affichage des hypothèses</summary>
 <label>Écart maximal pour afficher une hypothèse secondaire (points)</label><input id="delta" type="number" value="15">
 <label>Score minimal d’une hypothèse secondaire</label><input id="minsec" type="number" value="40"></details>
@@ -85,7 +87,10 @@ const live={x:[],y:[],z:[]},ema=[0,0,0];
 function onMotion(e){const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;count++;const v=[a.x,a.y,a.z];
  if(rec){rec.t.push(e.timeStamp);rec.x.push(v[0]);rec.y.push(v[1]);rec.z.push(v[2]);}
  ["x","y","z"].forEach((k,i)=>{ema[i]+=0.03*(v[i]-ema[i]);live[k].push(v[i]-ema[i]);if(live[k].length>300)live[k].shift();});}
-function beep(f,d){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f||880;g.gain.value=.12;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(d||.06));}catch(e){}}
+function silentWav(){const n=4000,b=new DataView(new ArrayBuffer(44+n*2));const w=(o,s)=>[...s].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));w(0,"RIFF");b.setUint32(4,36+n*2,true);w(8,"WAVEfmt ");b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,16000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,"data");b.setUint32(40,n*2,true);return URL.createObjectURL(new Blob([b],{type:"audio/wav"}));}
+function initAudio(){try{try{navigator.audioSession&&(navigator.audioSession.type="playback");}catch(e){}if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume();if(!window.sil){const a=new Audio(silentWav());a.loop=true;a.play().catch(()=>{});window.sil=a;}}catch(e){}}
+$("tst").onclick=()=>{initAudio();beep(880,.15);setTimeout(()=>beep(880,.15),400);};
+function beep(f,d){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f||880;g.gain.value=.5;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(d||.06));}catch(e){}}
 function flash(){const d=$("dot");d.style.background="var(--ac)";setTimeout(()=>d.style.background="",120);}
 function drawLive(){const c=$("live");if(c.offsetWidth){c.width=c.offsetWidth;const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);
  let m=1;for(const k in live)for(const v of live[k])m=Math.max(m,Math.abs(v));
@@ -93,11 +98,11 @@ function drawLive(){const c=$("live");if(c.offsetWidth){c.width=c.offsetWidth;co
  if(!$("run").classList.contains("hid"))requestAnimationFrame(drawLive);}
 
 /* ---------- déroulé ---------- */
-$("go0").onclick=async()=>{
+$("go0").onclick=async()=>{initAudio();
  $("err").textContent="";
  try{if(typeof DeviceMotionEvent!=="undefined"&&typeof DeviceMotionEvent.requestPermission==="function"){const r=await DeviceMotionEvent.requestPermission();if(r!=="granted")throw new Error("refus");}}
  catch(e){$("err").textContent="Accès aux capteurs refusé ou bloqué. Ouvrez la page directement dans Safari ou Chrome et autorisez le mouvement et l’orientation.";return;}
- try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}
+ ac&&ac.resume&&ac.resume();
  window.addEventListener("devicemotion",onMotion);count=0;
  await new Promise(r=>setTimeout(r,1000));
  if(count<5){$("err").textContent="Aucun signal d’accéléromètre reçu. Ouvrez la page directement dans le navigateur du téléphone (pas dans un aperçu intégré) et vérifiez les autorisations.";return;}
@@ -113,7 +118,7 @@ $("go").onclick=()=>{if(state!=="ready")return;const s=steps[idx];state="count";
  let c=3;$("big").textContent=c;beep(880);
  const iv=setInterval(()=>{c--;if(c>0){$("big").textContent=c;beep(880);}else{clearInterval(iv);begin(s);}},1000);};
 function begin(s){rec={t:[],x:[],y:[],z:[]};state="rec";const T0=Date.now();beep(1300,.2);
- if(s.k==="T")metro=setInterval(()=>{beep(660,.03);flash();},1000/tapF);
+ if(s.k==="T")metro=setInterval(()=>{if($("bip").checked)beep(880,.09);flash();},1000/tapF);
  tick=setInterval(()=>{const left=s.t-(Date.now()-T0)/1000;$("big").textContent=Math.max(0,Math.ceil(left))+" s";if(left<=0)finish();},100);}
 function finish(){clearInterval(tick);clearInterval(metro);beep(1300,.2);recs[steps[idx].k]=rec;rec=null;idx++;showStep();}
 $("skip").onclick=()=>{if(state!=="ready")return;idx++;showStep();};
@@ -220,4 +225,4 @@ function render(){const res=$("res");res.classList.remove("hid");
 }
 ["delta","minsec"].forEach(i=>$(i).addEventListener("change",()=>{if(last)render();}));
 function reset(){$("res").classList.add("hid");$("setup").classList.remove("hid");last=null;scrollTo(0,0);}
-</script></body></html>
+</script></body></html> 
