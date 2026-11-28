@@ -203,8 +203,8 @@ function render(){const res=$("res");res.classList.remove("hid");
  <p class="mu">Largeur = largeur à mi-hauteur du pic. σf = variabilité de la fréquence dominante. Kurtosis : ~1,5 sinusoïde, ~3 bruit, élevée si salves.</p></div>
  <div class="card"><h2>Spectre (2–14 Hz)</h2><canvas id="cs" height="170"></canvas><div class="mu">${conds.map(k=>`<span style="color:${COL[k]}">● ${ST[k].n}</span>`).join(" ")}</div></div>
  <div class="card"><h2>Spectrogramme : ${ST[sc.ref].n}</h2><canvas id="cg" style="height:170px"></canvas><div class="mu">Temps vers la droite, fréquence de 2 Hz (bas) à 14 Hz (haut). Une bande horizontale stable indique un rythme régulier.</div></div>
- <div class="card"><h2>Export</h2><button class="s" id="cp">Copier les données (résumé + brut)</button><button id="ml">✉ Envoyer par mail (CSV en pièce jointe)</button><textarea id="csv" rows="5" readonly></textarea>
- <p class="mu">Collez dans un fichier .csv ou un tableur. Le champ « diagnostic » sert à comparer l’appli à votre jugement.</p></div>
+ <div class="card"><h2>Export</h2><label style="display:flex;gap:8px;align-items:center"><input id="oc" type="checkbox" checked style="width:auto"> Résumé (1 ligne par patient)</label><label style="display:flex;gap:8px;align-items:center"><input id="or" type="checkbox" style="width:auto"> Données brutes complètes (fichier volumineux)</label><button id="ml">✉ Envoyer par mail</button><button class="s" id="cp">Copier le résumé</button><textarea id="csv" rows="5" readonly></textarea>
+ <p class="mu">Une ligne par patient : indicateurs de chaque épreuve (colonnes vides si l’épreuve n’a pas été faite), scores et hypothèse principale. Les données brutes ne servent qu’à refaire l’analyse.</p></div>
  <button id="new">Nouvel enregistrement</button>`;
  res.innerHTML=html;$("new").onclick=reset;
  // spectre
@@ -216,15 +216,24 @@ function render(){const res=$("res");res.classList.remove("hid");
  const R=S[sc.ref],rows=R.rows,cg=$("cg");cg.width=rows.length;cg.height=rows[0].length;const g2=cg.getContext("2d");
  rows.forEach((r,i)=>r.forEach((v,j)=>{const t=Math.sqrt(v/R.mx);g2.fillStyle=`hsl(${240-240*t},90%,${15+40*t}%)`;g2.fillRect(i,r.length-1-j,1,1);}));
  // csv
- let c="id,cote,diagnostic_clinique,mode,epreuve,f_Hz,largeur_Hz,pic_net,amp_mg,sd_f,cv_amp,kurtosis,autocorr,harm,fs_Hz\n";
- conds.forEach(k=>{const x=S[k];c+=[meta.id,meta.side,'"'+meta.dx+'"',meta.mode,k,n1(x.f,2),n1(x.w,2),n1(x.pk,2),n1(x.amp,2),n1(x.fsd,2),n1(x.acv,2),n1(x.ku,2),n1(x.ac,2),n1(x.h,2),n1(x.fs,0)].join(",")+"\n";});
- c+="\nprofil,score\n"+arr.map(a=>NAMES[a.p]+","+a.s).join("\n")+"\n\nepreuve,t_ms,x,y,z\n";
- for(const k in recs){const r=recs[k];for(let i=0;i<r.t.length;i++)c+=`${k},${(r.t[i]-r.t[0]).toFixed(1)},${r.x[i].toFixed(4)},${r.y[i].toFixed(4)},${r.z[i].toFixed(4)}\n`;}
- $("csv").value=c;
- $("ml").onclick=async()=>{const nm=`mouvements_${meta.id}_${new Date().toISOString().slice(0,10)}.csv`;
-  try{const f=new File([c],nm,{type:"text/csv"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Données accéléromètre "+meta.id,text:"Export CSV (données anonymisées)."});return;}}catch(e){if(e&&e.name==="AbortError")return;}
-  const parts=c.split("\n\n"),sm=parts[0]+"\n\n"+(parts[1]||"");
-  location.href="mailto:?subject="+encodeURIComponent("Données accéléromètre "+meta.id)+"&body="+encodeURIComponent("Résumé (données brutes non incluses, utilisez Copier) :\n\n"+sm.slice(0,1500));};
+  const CO=["Q","R","P","D","T","A"],FE=[["f",x=>n1(x.f,2)],["largeur",x=>n1(x.w,2)],["pic",x=>n1(x.pk,2)],["amp_mg",x=>n1(x.amp,2)],["sd_f",x=>n1(x.fsd,2)],["cv_amp",x=>n1(x.acv,2)],["kurt",x=>n1(x.ku,2)],["autocorr",x=>n1(x.ac,2)],["fs",x=>n1(x.fs,0)]];
+  const dt=new Date().toISOString().slice(0,10);
+  const hd=["date","id","cote","diagnostic_clinique","mode","duree_s"],rw=[new Date().toISOString().slice(0,16).replace("T"," "),meta.id,meta.side,'"'+String(meta.dx).replace(/"/g,'""')+'"',meta.mode,steps[0]?steps[0].t:""];
+  CO.forEach(k=>FE.forEach(([n,fn])=>{hd.push(k+"_"+n);rw.push(S[k]?fn(S[k]):"");}));
+  [["extrapyramidal","park"],["essentiel","ess"],["dystonique","dys"],["fonctionnel","fonc"],["myoclonies","myo"]].forEach(([n,p])=>{hd.push("score_"+n);rw.push(sc.out[p].s);});
+  hd.push("hypothese_principale","hypotheses_secondaires","version");
+  rw.push('"'+(top.s<35?"non concluant":NAMES[top.p])+'"','"'+(top.s<35?"":arr.slice(1).filter(a=>a.s>=minsec&&top.s-a.s<=delta).slice(0,2).map(a=>NAMES[a.p]).join(" / "))+'"',"v1");
+  const c=hd.join(",")+"\n"+rw.join(",")+"\n";
+  let raw="epreuve,t_ms,x,y,z\n";
+  for(const k in recs){const r=recs[k];for(let i=0;i<r.t.length;i++)raw+=`${k},${(r.t[i]-r.t[0]).toFixed(1)},${r.x[i].toFixed(4)},${r.y[i].toFixed(4)},${r.z[i].toFixed(4)}\n`;}
+  $("csv").value=c;
+  const sh=async(txt,nm,sub)=>{try{const f=new File([txt],nm,{type:"text/csv"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:sub});return;}}catch(e){if(e&&e.name==="AbortError")return;}location.href="mailto:?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(txt.slice(0,1500));};
+  $("ml").onclick=async()=>{const L=[];if($("oc").checked)L.push([c,`mouvements_${meta.id}_${dt}.csv`]);if($("or").checked)L.push([raw,`brut_${meta.id}_${dt}.csv`]);
+  if(!L.length){$("ml").textContent="Cochez au moins un fichier";setTimeout(()=>$("ml").textContent="✉ Envoyer par mail",2000);return;}
+  const sub="Données accéléromètre "+meta.id;
+  try{const fs=L.map(([t,n])=>new File([t],n,{type:"text/csv"}));if(navigator.canShare&&navigator.canShare({files:fs})){await navigator.share({files:fs,title:sub});return;}}catch(e){if(e&&e.name==="AbortError")return;}
+  location.href="mailto:?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(c.slice(0,1500));};
+  
  $("cp").onclick=async()=>{const t=$("csv");try{await navigator.clipboard.writeText(c);$("cp").textContent="Copié";}catch(e){t.select();try{document.execCommand("copy");$("cp").textContent="Copié";}catch(e2){$("cp").textContent="Sélectionnez le texte et copiez-le";}}};
 }
 ["delta","minsec"].forEach(i=>$(i).addEventListener("change",()=>{if(last)render();}));
