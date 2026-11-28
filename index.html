@@ -203,7 +203,7 @@ function render(){const res=$("res");res.classList.remove("hid");
  <p class="mu">Largeur = largeur à mi-hauteur du pic. σf = variabilité de la fréquence dominante. Kurtosis : ~1,5 sinusoïde, ~3 bruit, élevée si salves.</p></div>
  <div class="card"><h2>Spectre (2–14 Hz)</h2><canvas id="cs" height="170"></canvas><div class="mu">${conds.map(k=>`<span style="color:${COL[k]}">● ${ST[k].n}</span>`).join(" ")}</div></div>
  <div class="card"><h2>Spectrogramme : ${ST[sc.ref].n}</h2><canvas id="cg" style="height:170px"></canvas><div class="mu">Temps vers la droite, fréquence de 2 Hz (bas) à 14 Hz (haut). Une bande horizontale stable indique un rythme régulier.</div></div>
- <div class="card"><h2>Export</h2><button class="s" id="cp">Copier les données (résumé + brut)</button><textarea id="csv" rows="5" readonly></textarea>
+ <div class="card"><h2>Export</h2><button class="s" id="cp">Copier les données (résumé + brut)</button><button id="ml">✉ Envoyer par mail (CSV en pièce jointe)</button><textarea id="csv" rows="5" readonly></textarea>
  <p class="mu">Collez dans un fichier .csv ou un tableur. Le champ « diagnostic » sert à comparer l’appli à votre jugement.</p></div>
  <button id="new">Nouvel enregistrement</button>`;
  res.innerHTML=html;$("new").onclick=reset;
@@ -221,8 +221,12 @@ function render(){const res=$("res");res.classList.remove("hid");
  c+="\nprofil,score\n"+arr.map(a=>NAMES[a.p]+","+a.s).join("\n")+"\n\nepreuve,t_ms,x,y,z\n";
  for(const k in recs){const r=recs[k];for(let i=0;i<r.t.length;i++)c+=`${k},${(r.t[i]-r.t[0]).toFixed(1)},${r.x[i].toFixed(4)},${r.y[i].toFixed(4)},${r.z[i].toFixed(4)}\n`;}
  $("csv").value=c;
+ $("ml").onclick=async()=>{const nm=`mouvements_${meta.id}_${new Date().toISOString().slice(0,10)}.csv`;
+  try{const f=new File([c],nm,{type:"text/csv"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Données accéléromètre "+meta.id,text:"Export CSV (données anonymisées)."});return;}}catch(e){if(e&&e.name==="AbortError")return;}
+  const parts=c.split("\n\n"),sm=parts[0]+"\n\n"+(parts[1]||"");
+  location.href="mailto:?subject="+encodeURIComponent("Données accéléromètre "+meta.id)+"&body="+encodeURIComponent("Résumé (données brutes non incluses, utilisez Copier) :\n\n"+sm.slice(0,1500));};
  $("cp").onclick=async()=>{const t=$("csv");try{await navigator.clipboard.writeText(c);$("cp").textContent="Copié";}catch(e){t.select();try{document.execCommand("copy");$("cp").textContent="Copié";}catch(e2){$("cp").textContent="Sélectionnez le texte et copiez-le";}}};
 }
 ["delta","minsec"].forEach(i=>$(i).addEventListener("change",()=>{if(last)render();}));
 function reset(){$("res").classList.add("hid");$("setup").classList.remove("hid");last=null;scrollTo(0,0);}
-</script></body></html> 
+</script></body></html>
